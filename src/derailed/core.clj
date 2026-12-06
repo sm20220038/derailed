@@ -9,12 +9,22 @@
    {:id :vukov-spomenik :name "Vukov Spomenik" :offset 26}
    {:id :ovca :name "Ovča" :offset 41}])
 
+(def station-index
+  (into {} (map (fn [station] [(:id station) station]) stations)))
+
 (def train {:number 8001 :departs 370})
 
+(def last-departure (* 23 60))
+
+(defn next-train
+  [train]
+  {:number (+ (:number train) 2)
+   :departs (+ (:departs train) 30)})
+
+(def all-trains (iterate next-train train))
+
 (def timetable
-  [train
-   {:number 8003 :departs 400}
-   {:number 8005 :departs 430}])
+  (take-while #(<= (:departs %) last-departure) all-trains))
 
 (def report {:user "marko"
              :train 8001
@@ -51,11 +61,18 @@
 
 (defn find-station
   [id]
-  (first (filter #(= (:id %) id) stations)))
+  (get station-index id))
 
-(defn find-train
+(defn- find-train*
   [number]
-  (first (filter #(= (:number %) number) timetable)))
+  (loop [trains timetable]
+    (let [train (first trains)]
+      (cond
+        (nil? train) nil
+        (= (:number train) number) train
+        :else (recur (rest trains))))))
+
+(def find-train (memoize find-train*))
 
 (defn reports-for
   [reports train-number type]
@@ -96,6 +113,7 @@
   [& args]
   (println "should be at Zemun:" (scheduled-time train zemun))
   (println "marko says it is late:" (report-delay report train zemun) "min")
-  (println "board at Vukov Spomenik:" (board reports :vukov-spomenik))
+  (println "trains today:" (count timetable))
+  (println "board at Vukov Spomenik:" (take 3 (board reports :vukov-spomenik)))
   (println "ignored reports:" (map :user (suspicious-reports reports)))
   (println "latest 2 reports:" (map :user (latest-reports reports 2))))
