@@ -1,4 +1,6 @@
-(ns derailed.core)
+(ns derailed.core
+  (:require [clojure.java.io :as io]
+            [clojure.string :as str]))
 
 (def zemun {:id :zemun :name "Zemun" :offset 10})
 
@@ -31,13 +33,6 @@
              :type :seen
              :station :zemun
              :at 384})
-
-(def reports
-  [report
-   {:user "ana" :train 8001 :type :seen :station :novi-beograd :at 391}
-   {:user "troll" :train 8001 :type :seen :station :zemun :at 540}
-   {:user "jelena" :train 8003 :type :cancelled :station :batajnica :at 398}
-   {:user "nikola" :train 8003 :type :cancelled :station :zemun :at 405}])
 
 (defn scheduled-time
   [train station]
@@ -73,6 +68,76 @@
         :else (recur (rest trains))))))
 
 (def find-train (memoize find-train*))
+
+(defn clock
+  [minutes]
+  (format "%02d:%02d" (quot minutes 60) (mod minutes 60)))
+
+(defn parse-clock
+  [s]
+  (let [parts (str/split (or s "") #":")]
+    (when (= 2 (count parts))
+      (let [h (parse-long (first parts))
+            m (parse-long (second parts))]
+        (when (and h m (<= 0 h 23) (<= 0 m 59))
+          (+ (* 60 h) m))))))
+
+(def report-keys [:user :train :type :station :at])
+
+(def conversions
+  {:user str/trim
+   :train parse-long
+   :type keyword
+   :station keyword
+   :at parse-clock})
+
+(def unconversions
+  {:user identity
+   :train str
+   :type name
+   :station name
+   :at clock})
+
+(defn convert
+  [conversion-map report-key value]
+  ((get conversion-map report-key) value))
+
+(defn parse
+  [csv]
+  (map #(str/split % #",") (rest (str/split-lines csv))))
+
+(defn mapify
+  [rows]
+  (map (fn [row]
+         (reduce (fn [report [report-key value]]
+                   (assoc report report-key (convert conversions report-key value)))
+                 {}
+                 (map vector report-keys row)))
+       rows))
+
+(defn ->csv
+  [reports]
+  (str/join "\n"
+            (cons (str/join "," (map name report-keys))
+                  (map (fn [report]
+                         (str/join "," (map #(convert unconversions % (get report %))
+                                            report-keys)))
+                       reports))))
+
+(def validators
+  {:user #(and (string? %) (not (str/blank? %)))
+   :train find-train
+   :type #{:seen :cancelled}
+   :station station-index
+   :at #(and (integer? %) (<= 0 % 1439))})
+
+(defn valid-report?
+  [report]
+  (every? (fn [[report-key valid?]] (valid? (get report report-key))) validators))
+
+(defn read-reports
+  [csv]
+  (filter valid-report? (mapify (parse csv))))
 
 (defn reports-for
   [reports train-number type]
@@ -111,9 +176,12 @@
 
 (defn -main
   [& args]
-  (println "should be at Zemun:" (scheduled-time train zemun))
-  (println "marko says it is late:" (report-delay report train zemun) "min")
-  (println "trains today:" (count timetable))
-  (println "board at Vukov Spomenik:" (take 3 (board reports :vukov-spomenik)))
-  (println "ignored reports:" (map :user (suspicious-reports reports)))
-  (println "latest 2 reports:" (map :user (latest-reports reports 2))))
+  (let [csv (slurp (io/resource "reports.csv"))
+        reports (read-reports csv)]
+    (println "should be at Zemun:" (scheduled-time train zemun))
+    (println "marko says it is late:" (report-delay report train zemun) "min")
+    (println "trains today:" (count timetable))
+    (println "reports loaded:" (count reports) "rejected:" (- (count (parse csv)) (count reports)))
+    (println "board at Vukov Spomenik:" (take 3 (board reports :vukov-spomenik)))
+    (println "ignored reports:" (map :user (suspicious-reports reports)))
+    (println "latest 2 reports:" (map :user (latest-reports reports 2)))))

@@ -1,0 +1,9 @@
+user,train,type,station,at
+marko,8001,seen,zemun,06:24
+ana,8001,seen,novi-beograd,06:31
+troll,8001,seen,zemun,09:00
+jelena,8003,cancelled,batajnica,06:38
+nikola,8003,cancelled,zemun,06:45
+petar,8005,seen,batajnica,07:15
+milica,8005,seen,zemun,07:24
+ghost,9999,seen,mars,25:99
